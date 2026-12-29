@@ -19,6 +19,7 @@
 #include "service_contract.hpp"
 #include "update_install.hpp"
 #include "update_key.hpp"
+#include "update_still.hpp"
 
 namespace evo {
 
@@ -123,6 +124,7 @@ public:
         }
         return bytesForRoot(fs);
     }
+    bool standsStill(std::string& why) override { return readCarStandsStill(kStillReadMs, why); }
     // The unit restarts a few seconds later, from a child of its own: the iDrive app reads this program's result
     // meanwhile. The child keeps this program's locks until the restart. It asks the M4 for its restart, and falls
     // back on today's /sbin/reboot (evo_reboot.hpp); its [Reboot] lines go to the update's report, and to the
@@ -131,7 +133,7 @@ public:
         const pid_t pid = fork();
         if (pid == 0) {
             setsid();
-            const int nullFd = open("/dev/null", O_RDWR);
+            const int nullFd = open("/dev/null", O_RDWR | O_CLOEXEC);
             if (nullFd >= 0) {
                 dup2(nullFd, STDIN_FILENO);
                 dup2(nullFd, STDOUT_FILENO);

@@ -102,6 +102,14 @@ void notDuringACallOrInReverse() {
     CHECK(stopping.text() == app::kTextUpdateNotNow && !stopping.holdsAndroidAuto());
     CHECK(stopping.takeRestart() == PendingRestart::kStart);  // already stopped: at once
     CHECK(!stopping.takeRestart());                           // once
+    // The install read the car itself and found it not parked: the same words, Android Auto started again.
+    UpdateFlow driven = checked(UpdateResult::kNewer);
+    CHECK(driven.press(110, kRunning) == UpdateFlow::kStopAndroidAuto);
+    CHECK(driven.poll(111, kStopped) == UpdateFlow::kStartInstall);
+    driven.ended(code(UpdateResult::kNotParked), 115);
+    CHECK(driven.text() == app::kTextUpdateNotNow && !driven.holdsAndroidAuto());
+    driven.poll(115, kStopped);
+    CHECK(driven.takeRestart() == PendingRestart::kStart);
     printf("PASS not during a call or in reverse\n");
 }
 

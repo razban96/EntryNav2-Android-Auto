@@ -4,11 +4,12 @@
 // stick and changes nothing; the button then names what a second press installs ("Install the update", "Install the
 // older version"...), for kUpdateReadyS. The second press stops Android Auto if it runs, then installs; the unit
 // restarts by itself. Never during a phone call or in reverse gear: the restart would end the call or take the camera
-// away. Any other outcome shows on the button for kUpdateResultS, then it reads "Update from USB stick" again.
-// While Android Auto is being stopped for the install, while the install runs and until the unit restarts, no start
-// of Android Auto is allowed. If Android Auto was stopped for an install that then changed nothing, it is started
-// again once nothing of it is left (pending_restart.hpp, as for the USB checkbox): asked for while its supervisor still
-// gave the Bluetooth back, the start was refused and Android Auto stayed stopped. Pure: tests/test_update_flow.cpp.
+// away. Nor while the car is not parked: the install asks the car itself (platform/update_still.hpp). Any other outcome
+// shows on the button for kUpdateResultS, then it reads "Update from USB stick" again. While Android Auto is being
+// stopped for the install, while the install runs and until the unit restarts, no start of Android Auto is allowed. If
+// Android Auto was stopped for an install that then changed nothing, it is started again once nothing of it is left
+// (pending_restart.hpp, as for the USB checkbox): asked for while its supervisor still gave the Bluetooth back, the
+// start was refused and Android Auto stayed stopped. Pure: tests/test_update_flow.cpp.
 #ifndef ENTRY_AAD_HMIAPP_UPDATE_FLOW_HPP
 #define ENTRY_AAD_HMIAPP_UPDATE_FLOW_HPP
 
@@ -189,6 +190,8 @@ private:
                 return kTextUpdateNotOurs;
             case UpdateResult::kIncomplete:
                 return kTextUpdateIncomplete;
+            case UpdateResult::kNotParked:
+                return kTextUpdateNotNow;
             default:
                 return kTextUpdateFailed;  // kFailed, a code out of place (1, 2, 127: the program refused to run)
         }

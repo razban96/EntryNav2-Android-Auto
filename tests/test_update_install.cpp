@@ -102,7 +102,13 @@ void snapshot(const std::string& path, const std::string& name, std::map<std::st
 
 class FakeCar : public evo::UpdateHost {
 public:
-    FakeCar() : writable(false), refuseRw(false), refuseRo(false), free(1LL << 30), remounts(0), restarts(0) {}
+    FakeCar()
+        : writable(false), refuseRw(false), refuseRo(false), still(true), free(1LL << 30), remounts(0), restarts(0) {}
+    bool standsStill(std::string& why) override {
+        CHECK(!writable || remounts == 0);  // asked before anything is made writable
+        why = still ? "in Park" : "moving at 50.0 km/h";
+        return still;
+    }
     std::string mounts() override { return mountsText; }
     bool systemWritable() override { return writable; }
     bool setSystemWritable(bool w) override {
@@ -126,7 +132,7 @@ public:
     std::string stamp() override { return "2026-11-24 10:00:00"; }
 
     std::string mountsText, staging;
-    bool writable, refuseRw, refuseRo;
+    bool writable, refuseRw, refuseRo, still;
     long long free;
     int remounts, restarts;
     std::map<std::string, bool> refused;
@@ -370,7 +376,7 @@ void refusals(EVP_PKEY* key) {
         evo::UpdateResult expected;
     };
     // Each case: a car on 0.13.0, the stick with 0.14.0, one thing in the way.
-    for (int c = 0; c < 6; ++c) {
+    for (int c = 0; c < 7; ++c) {
         makeCar(car, key, "0.13.0");
         putArchive(car, archiveName("0.14.0"), kit::archive(next, key));
         evo::UpdateResult expected = evo::UpdateResult::kFailed;
@@ -396,9 +402,15 @@ void refusals(EVP_PKEY* key) {
                 put(car.stick + "/" + archiveName("0.14.0"), "not an archive");
                 expected = evo::UpdateResult::kInvalid;
                 break;
+            case 6:
+                car.host.still = false;
+                expected = evo::UpdateResult::kNotParked;
+                break;
         }
         const std::map<std::string, std::string> before = carFiles(car);
-        CHECK(install(car, "0.13.0") == expected);
+        std::string report;
+        CHECK(install(car, "0.13.0", &report) == expected);
+        CHECK(c != 6 || (car.host.remounts == 0 && report.find("moving at 50.0 km/h") != std::string::npos));
         CHECK(carFiles(car) == before);
         CHECK(holdsRelease(car, old) && noNewFiles(car) && !car.host.writable && car.host.restarts == 0);
         CHECK(exists(car.paths.pending) == (c == 3));  // only the folder of case 3
@@ -431,6 +443,16 @@ void journal(EVP_PKEY* key, EVP_PKEY* stranger) {
         CHECK(!exists(car.paths.pending));
         CHECK(!car.host.writable && car.host.restarts == 1);
     }
+    // Not while the car moves: the journal waits, untouched, and finishes once it is parked.
+    makeCar(car, key, "0.13.0");
+    cutAfter(car, key, next, 3);
+    car.host.still = false;
+    const std::map<std::string, std::string> cut = carFiles(car);
+    CHECK(install(car, "0.13.0") == evo::UpdateResult::kNotParked);
+    CHECK(carFiles(car) == cut && car.host.remounts == 0 && car.host.restarts == 0);
+    CHECK(check(car, "0.13.0") == evo::UpdateResult::kPending);  // a check needs no parked car
+    car.host.still = true;
+    CHECK(install(car, "0.13.0") == evo::UpdateResult::kInstalled && holdsRelease(car, next));
     // A rename refused halfway (here a folder where the service goes): the journal was written before the first
     // rename and stays; once the way is clear, the next update finishes from it, without the stick.
     makeCar(car, key, "0.13.0");

@@ -86,7 +86,7 @@ const unsigned kTextUpdateFailed = 60;
 const unsigned kTextUpdateIncomplete = 61;
 const unsigned kTextUpdateBusy = 62;
 const unsigned kTextUpdateNotOurs = 63;
-const unsigned kTextUpdateNotNow = 64;  // during a phone call or in reverse gear: the restart would interrupt them
+const unsigned kTextUpdateNotNow = 64;  // a phone call, or the car not parked: the unit would restart meanwhile
 const unsigned kStartButton = 61;
 const unsigned kStopButton = 62;  // hidden while Android Auto is stopped
 // Component properties, as bmw::PluginApp::setProperty takes them.

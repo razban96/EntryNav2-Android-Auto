@@ -51,7 +51,8 @@ DAEMON_OBJ = $(CORE_OBJ) $(DAEMON_SRC:.cpp=.o)
 SUPERVISOR_OBJ = tools/aa_supervisor.o platform/evo_spp_snapshot.o platform/alps_spp.o platform/alps_spp_codec.o \
             platform/evo_ilm.o platform/evo_process.o platform/evo_ap.o platform/evo_ap_config.o platform/evo_wlan.o \
             platform/evo_reboot.o platform/vmost_client.o platform/usb_accessory.o platform/log_copy.o \
-            platform/update_package.o platform/update_install.o platform/update_car.o
+            platform/update_package.o platform/update_install.o platform/update_car.o platform/update_still.o \
+            platform/car_vehicle.o
 CHECK_OBJ = tools/evo_check.o platform/alps_spp.o platform/alps_spp_codec.o platform/evo_process.o
 CAPTURE_OBJ = tools/evo_capture.o
 ARM_OBJ = $(sort $(DAEMON_OBJ) $(PLATFORM_OBJ) $(SUPERVISOR_OBJ) $(CHECK_OBJ) $(CAPTURE_OBJ))
@@ -210,6 +211,9 @@ test-host: test-parsers test-spp-host test-kombi-host test-gps-host test-capture
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_evo_reboot.cpp platform/evo_reboot.cpp platform/vmost_client.cpp -ldl \
 	    -o tests/test-evo-reboot
 	./tests/test-evo-reboot $(CURDIR)/tests/fake-vmostclient.so
+	$(HOST_CXX) $(HOST_FLAGS) tests/test_update_still.cpp platform/update_still.cpp platform/car_vehicle.cpp \
+	    platform/vmost_client.cpp -ldl -o tests/test-update-still
+	./tests/test-update-still $(CURDIR)/tests/fake-vmostclient.so
 	gcc -std=c99 -Wall -Wextra -Werror -shared -fPIC -Wl,-soname,libasound.so.2 tests/fake_libasound.c -pthread \
 	    -o tests/fake-libasound.so
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_evo_mic.cpp platform/evo_mic.cpp -ldl -o tests/test-evo-mic
@@ -417,6 +421,9 @@ test-unit-sanitizers:
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_evo_reboot.cpp platform/evo_reboot.cpp platform/vmost_client.cpp -ldl \
 	    -o tests/test-evo-reboot
 	./tests/test-evo-reboot $(CURDIR)/tests/fake-vmostclient.so
+	$(HOST_CXX) $(HOST_FLAGS) tests/test_update_still.cpp platform/update_still.cpp platform/car_vehicle.cpp \
+	    platform/vmost_client.cpp -ldl -o tests/test-update-still
+	./tests/test-update-still $(CURDIR)/tests/fake-vmostclient.so
 
 test-frame-host:
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_aa_frame.cpp core/aa_frame.cpp -o tests/test-aa-frame
@@ -529,6 +536,8 @@ test-update-arm-build: tests/fake-vmostclient-arm.so
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tests/test_update_flow.cpp -o tests/test-update-flow-arm $(LDSHLIB)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tests/test_evo_reboot.cpp platform/evo_reboot.cpp platform/vmost_client.cpp \
 	    -o tests/test-evo-reboot-arm $(LDSHLIB) -ldl -lrt
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tests/test_update_still.cpp platform/update_still.cpp platform/car_vehicle.cpp \
+	    platform/vmost_client.cpp -o tests/test-update-still-arm $(LDSHLIB) -ldl -lrt
 
 # Sound through Android Auto: the car's routes, and the outputs on a stand-in libasound (tests/fake_libasound.c).
 tests/fake-libasound-arm.so: tests/fake_libasound.c
