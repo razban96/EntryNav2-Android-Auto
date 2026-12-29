@@ -18,6 +18,7 @@
 //   3. renames each <name>.new over <name>. A rename replaces a file at once: each file is the old one or the new one,
 //      never half of each, and a program in use keeps running from the old one;
 //   4. removes the files of the two folders the new version does not have, then the journal; the unit restarts.
+// Just before step 1 the car itself is asked whether it is parked (update_still.hpp); if not, nothing is written.
 // The system partition is made writable for step 1. The kernel only takes it back to read-only once nothing uses a
 // replaced file any more, and the iDrive keeps its app open: it stays writable until the restart that follows, a few
 // seconds. A power cut before step 2 leaves the old version, plus .new files the next update removes. After step 2
@@ -56,6 +57,7 @@ enum class UpdateResult : int {
     kNotInstalled = 19,  // the folders are not those of an installation by this project: nothing is touched
     kFailed = 20,        // refused or failed before the first rename: nothing changed
     kIncomplete = 21,    // part of the update is in place: run it again from the stick
+    kNotParked = 22,     // install: the car moves, or did not say that it is parked: this run changed nothing
 };
 const char* updateResultText(UpdateResult result);
 
@@ -76,6 +78,8 @@ public:
     // The car's loader finds every library and symbol of the program or library at path (nothing of it runs).
     virtual bool loads(const std::string& path, std::string& why) = 0;
     virtual long long systemFreeBytes() = 0;
+    // The car is parked: the system partition may be written and the unit restarted. why: what says so, or not.
+    virtual bool standsStill(std::string& why) = 0;
     virtual void restartUnit() = 0;   // after an install: the new app only loads with a fresh iDrive
     virtual std::string stamp() = 0;  // the date, for the report
 };
@@ -119,6 +123,7 @@ private:
     bool ourInstallation();
     Plan plan(const UpdateList& list);
     int programsLoad();
+    bool parked();
     bool beginWritable();
     void endWritable();
     bool writeNewFiles(const Plan& plan);

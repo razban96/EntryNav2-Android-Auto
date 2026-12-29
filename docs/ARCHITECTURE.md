@@ -101,6 +101,7 @@ The car side of the Android Auto protocol, with nothing specific to BMW.
 | `log_copy` | Logs copied to a USB stick from iDrive's menu (`aa-supervisor --copy-logs`); USB sticks mounted by the car |
 | `update_package`, `update_key.hpp` | Update archive read from the USB stick: bounded tar reader, signed `UPDATE` list, versions, checksums and signature (the car's libcrypto), the project's public keys |
 | `update_install` | Update from a USB stick (`aa-supervisor --update-check`, `--update-install`): check without writing anything, `.new` files read back then renamed one by one, journal that finishes a cut update, report; on a fake car in the tests |
+| `update_still` | The car is parked, asked over a short vMOST session just before an update writes anything: not moving, and in Park or with the parking brake applied |
 | `update_car.cpp` | The same on the car: `/proc/mounts`, remounting the system as at installation, the unit's loader, restart, locks; `aa-supervisor --reboot`. Only file that runs `/sbin/reboot`, never in a test |
 | `evo_reboot` | Restart of the unit: asked cleanly of the unit's processor (Cortex-M4) over vMOST, as a BMW diagnostic tool does, else the restart from before (`/sbin/reboot`); decisions on a fake car in the tests |
 | `ap_uapsd.hpp` | The car's hotspot without U-APSD or 802.11n for the phone that joins it (setting in hostapd's memory, beacon rebuilt once per start of the hotspot, devices already connected included, and again if a device is on 802.11n when the phone connects) |
@@ -153,6 +154,7 @@ The car side of the Android Auto protocol, with nothing specific to BMW.
 |---|---|
 | `aa_supervisor.cpp` | The `aa-supervisor` supervisor; `--compat` rehearses the start as a dry run for the compatibility check; `--copy-logs` copies the logs to a USB stick; `--update-check` and `--update-install` update from a USB stick |
 | `package_release.py` | A version's archive, to copy to the car ([installation](INSTALLATION.md)), with its `UPDATE` list signed by the project's key (`.secrets/`, never in git) for the update from a USB stick |
+| `add_update_key.py` | A fork's own update key added to `platform/update_key.hpp`, next to the project's ([how](MAINTENANCE.md#a-forks-own-update-key)) |
 | `verify_*.py`, `format_sources.py` | Checks of the repository, the ARM programs and the style |
 
 ## Tests
@@ -196,11 +198,14 @@ The car side of the Android Auto protocol, with nothing specific to BMW.
 | `tests/test_media_recall.cpp` | Double press on MEDIA: gesture read by the real decoder, conditions, single-use request |
 | `tests/test_aa_frame.cpp`, `tests/test_aa_messages.cpp`, `tests/test_tcp_server.cpp` | Hostile frames, built messages, TCP listening |
 | `tests/test_no_inherit.cpp` | The service's connections and pipes closed for the programs it starts: a program started while listening does not keep the port |
+| `tests/test_cloexec.py` | Every file and socket the sources open is opened close-on-exec (`fopen(…, "re")`, `O_CLOEXEC`, `SOCK_CLOEXEC`) |
 | `tests/test_update_package.cpp`, `tests/test_update_release.py` | Update archive: versions, hostile tar archives, list, signatures, the project's key; archive written by `package_release.py` read back by the car's code |
+| `tests/test_update_key.py` | A fork's update key added next to the project's: both trusted, a third refused; private, short, other or known keys not added |
 | `tests/test_update_install.cpp`, `tests/test_update_flow.cpp` | Update from a USB stick on a fake car: check that changes nothing, installation, refusal without change, power cut after each rename finished by the journal; menu row |
 | `tests/test_car_vehicle.cpp`, `tests/test_evo_gps.cpp` | The Vehicle, Climate and cluster blocks on a fake vMOST connection: wheel speed and engine type decoded as CarPlay decodes them, gear, parking brake, odometer, outside temperature and tank as iDrive decodes them, values that say nothing, none once the connection is lost, a copy per block and one read per function only, scale, the fuel; the position held while the last speed says 0, however old (a 70 s stop of a car that sends its speed only when it changes), released at the first speed that is not 0, never on an invalid or missing one, ended when the reader's connection goes or the reader stops |
 | `tests/test_car_sensors.cpp`, `tests/test_evo_sdr.cpp` | The car's readings for the phone byte for byte (units, limits), sent on a change only once started, a transient error while none, OK once back; declared only once given, ENVIRONMENT added in order; in `tests/test_session_phone.cpp`, out of the golden, the same through a whole session and to the next phone |
 | `tests/test_car_sensors.cpp` (compass), `tests/test_evo_sdr.cpp`, `tests/test_session_phone.cpp` | The car's heading: its COMPASS message byte for byte, sent again with each new fix and never twice for one; taken only from a course while the gear says drive, kept while the car stands still, forgotten when the fix goes or the car moves without a course, in reverse, neutral, park or an unknown gear; declared with the car's GNSS ring, heading or not, and unavailable until the first one; the golden G20 description with the car's GPS declares it |
+| `tests/test_update_still.cpp` | An update only while the car is parked: every mix of wheel speed, gear and parking brake; the vMOST session on the fake library, silent, refused or cut |
 | `tests/test_evo_reboot.cpp` | Restart on a fake car and a fake clock: each answer of the unit's processor (accepted, pending, refused, vMOST error, none, from another tester) and the delay before the restart from before; vMOST session on a fake library; log in the maintenance profile only |
 | `make verify_binary verify_wireless` | ARM programs: libraries resolved on the car, checksums of the validated programs |
 | `tools/verify_repo.py`, `tools/verify_core.py` | Content of git: no password, no signing key, no compiled program, no BMW file; licence |

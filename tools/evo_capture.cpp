@@ -274,7 +274,7 @@ struct Pcap {
     FILE* f = nullptr;
     long bytes = 0;
     bool open(const std::string& path) {
-        f = fopen(path.c_str(), "wbx");
+        f = fopen(path.c_str(), "wbxe");
         if (!f) {
             return false;
         }

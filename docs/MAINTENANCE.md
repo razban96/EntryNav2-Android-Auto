@@ -918,11 +918,13 @@ a night, and these wake-ups turned the app off by the morning ([#261](https://gi
 of the unit (`/proc/sys/kernel/random/boot_id`) and 1 if the load held. Only those of the last 15 minutes
 count: the app starts again by itself at an iDrive start 15 minutes later (and if the cause is
 still there, iDrive may go down three more times). The automatic start has the same guard (`bootguard`), a
-start followed by 15 seconds of running no longer counting. The file `app.disable`, put there by hand, keeps the app off. To enable it again at once,
+start followed by 15 seconds of running no longer counting. When the data partition is full or read-only, the loads
+are counted in `/tmp/entry-aad-app-guard` instead (in memory, until the unit restarts), and Android Auto does not
+start by itself: *Start Android Auto* in the menu still works. The file `app.disable`, put there by hand, keeps the app off. To enable it again at once,
 after finding the cause:
 
 ```sh
-rm -f /var/local/data/AA/app.disable /var/local/data/AA/app-guard
+rm -f /var/local/data/AA/app.disable /var/local/data/AA/app-guard /tmp/entry-aad-app-guard
 sync
 LD_LIBRARY_PATH=/usr/local/lib:/opt/hmi/lib:/usr/lib:/lib /opt/aa/aa-supervisor --reboot || reboot
 ```
@@ -940,6 +942,31 @@ is shown at each step. After an update from a USB stick, these lines are also ad
 ```sh
 LD_LIBRARY_PATH=/usr/local/lib:/opt/hmi/lib:/usr/lib:/lib /opt/aa/aa-supervisor --reboot
 ```
+
+## A fork's own update key
+
+*Update from USB stick* installs only archives signed by a key the installed version trusts
+(`platform/update_key.hpp`). A fork adds its own key next to the project's, so that its car takes both the fork's
+archives and the project's. **Tested on PC only.**
+
+1. On the fork owner's PC, once. The private key stays there: `.secrets/` is never in git, and nobody else needs it.
+   Keep a copy offline.
+
+   ```sh
+   mkdir -p .secrets && chmod 700 .secrets
+   (umask 077; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out .secrets/update-signing-key.pem)
+   openssl pkey -in .secrets/update-signing-key.pem -pubout -out update-key.pub.pem
+   ```
+
+2. `python3 tools/add_update_key.py update-key.pub.pem`, then commit `platform/update_key.hpp`. The tool refuses a
+   private key and an RSA key of less than 3072 bits.
+3. The first version with the new key goes in over SSH ([installation](INSTALLATION.md#over-ssh)): the version in the
+   car does not know that key yet. `tools/package_release.py` then signs each archive with it.
+
+- An archive of the project installed on top brings back the project's keys alone: the next one of the fork goes in
+  over SSH again.
+- Whoever holds the private key can sign programs this car installs from a stick. If it is lost or stolen, remove its
+  key from `platform/update_key.hpp`, add a new one, and install over SSH.
 
 ## Installation status
 

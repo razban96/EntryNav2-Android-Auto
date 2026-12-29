@@ -315,6 +315,8 @@ const char* updateResultText(UpdateResult result) {
             return "failed, nothing changed";
         case UpdateResult::kIncomplete:
             return "incomplete: install the update again from the stick";
+        case UpdateResult::kNotParked:
+            return "not installed: only with the car parked";
     }
     return "?";
 }
@@ -536,6 +538,13 @@ int Updater::programsLoad() {
     return result;
 }
 
+bool Updater::parked() {
+    std::string why;
+    const bool still = host_.standsStill(why);
+    note(std::string(still ? "the car is parked: " : "nothing written, the car is not parked: ") + why);
+    return still;
+}
+
 bool Updater::beginWritable() {
     if (host_.systemWritable()) {
         note("the system partition was already writable: left so");
@@ -700,7 +709,13 @@ UpdateResult Updater::finishPending() {
     }
     package_.list = journal.list;  // for the report
     std::vector<size_t> toRename;
-    if (!pendingFinishable(journal, toRename) || !beginWritable()) {
+    if (!pendingFinishable(journal, toRename)) {
+        return UpdateResult::kIncomplete;
+    }
+    if (!parked()) {
+        return UpdateResult::kNotParked;
+    }
+    if (!beginWritable()) {
         return UpdateResult::kIncomplete;
     }
     const bool swapped = swap(journal.list, toRename);
@@ -796,6 +811,9 @@ UpdateResult Updater::installNow() {
         note("not enough room on the system partition: " + number(free / 1024) + " KB free, " +
              number((p.bytes + kSpareBytes) / 1024) + " KB needed");
         return UpdateResult::kFailed;
+    }
+    if (!parked()) {
+        return UpdateResult::kNotParked;
     }
     if (!beginWritable()) {
         return UpdateResult::kFailed;

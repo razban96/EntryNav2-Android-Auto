@@ -165,7 +165,10 @@ archive of a published version, without a PC or SSH. Car parked, ignition on.
 3. The row then says what a second press installs: *Install the update*, *Install the older version* (older than the
    installed one) or *Reinstall this version* (the car's files are no longer those of this version). Press again
    within 30 seconds: exactly the checked archive is installed, even if another one is added to the stick meanwhile.
-   Never during a call or in reverse: the restart would cut the call or the camera.
+   Never during a call, and only with the car parked, in Park or with the parking brake applied: the restart takes
+   the screen and the camera away. Just before the first file is written, the installation asks the car itself: one
+   plain read each of its wheel speed, gear, reverse gear and parking brake on its internal network (vMOST, Vehicle
+   block `05.00`), nothing is set. Without an answer within 3 seconds, nothing is installed.
 4. Android Auto stops if it is running. The row shows *Installing: keep ignition on* for a few seconds, then
    *Installed: iDrive restarting*: the head unit restarts by itself and comes back with the new version. The settings
    in `/var/local/data/AA` are kept. If the installation is refused without having changed anything, Android Auto,
@@ -178,7 +181,7 @@ archive of a published version, without a PC or SSH. Car parked, ignition on.
 | *Update not valid* | Damaged archive, older than the USB-stick update itself, or not signed by the project (see below). |
 | *Update not for this car* | A new program is not made for this head unit, or the head unit's loader cannot find a library or a function it needs: nothing is installed. |
 | *Update failed: nothing changed* | Refused before the first file was replaced: not enough space, system refusing to write, checked archive removed from the stick before the second press… |
-| *Not during a call or in reverse* | The restart would cut the call or the camera: try again afterwards. |
+| *Only when parked, not in a call* | A call is on, or the car is not in Park and its parking brake is released (or it did not answer: the report says which): nothing was changed, try again once parked. |
 | *Finish the update* | An update was cut while the files were being swapped and can be finished: press again, the stick is not needed. |
 | *Incomplete: install it again* | Only part of it may be in place (power cut, interrupted installation): update again with the stick. Android Auto stays stopped until then. |
 | *Busy: try again shortly* | Android Auto did not stop within 45 s, or another update is running. |

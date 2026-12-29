@@ -69,9 +69,9 @@ def update_list(version: str, files: dict) -> bytes:
     return ("\n".join(lines) + "\n").encode()
 
 
-def project_keys() -> list:
+def project_keys(header: Path = ROOT / "platform/update_key.hpp") -> list:
     """The DER public keys the programs trust, read from platform/update_key.hpp."""
-    text = (ROOT / "platform/update_key.hpp").read_text()
+    text = header.read_text()
     bodies = re.findall(r"const unsigned char kUpdateKey\d+\[\] = \{(.*?)\};", text, re.S)
     return [bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", body)) for body in bodies]
 

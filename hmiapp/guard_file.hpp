@@ -11,6 +11,9 @@
 // file over SSH. So an event counts when its run ended early (not lived: an iDrive that went down right after loading
 // the app, the unit restarted since or not), or when it happened earlier in this same start (iDrive itself restarted
 // without the unit). A line of an older version, a date alone, counts as before.
+//
+// On a data partition full or read-only the lines go to a spare file in /tmp: enough to stop an iDrive that goes down
+// again and again within one start of the unit, not a unit that restarts (guardTurn's kept).
 #ifndef ENTRY_AAD_HMIAPP_GUARD_FILE_HPP
 #define ENTRY_AAD_HMIAPP_GUARD_FILE_HPP
 
@@ -19,7 +22,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+#include "../platform/atomic_file.hpp"
 
 namespace evo {
 namespace app {
@@ -90,21 +96,22 @@ inline bool parseGuardLine(const char* line, GuardEntry& e) {
 }
 
 // The lines of path whose date is recent, at most kGuardDatesMax, into entries; how many. A missing file counts
-// nothing, and neither does a line that is not one.
+// nothing, and neither does a line that is not one, nor a link or a file of another user (/tmp is open to all).
 inline int readGuardEntries(const char* path, long now, long window, GuardEntry* entries) {
-    FILE* f = fopen(path, "re");
-    if (!f) {
-        return 0;
-    }
+    char text[4096];  // far more than kGuardDatesMax lines
+    const ssize_t size = readRegularTextFile(path, text, sizeof(text), true);
     int n = 0;
-    char line[128];
-    while (n < kGuardDatesMax && fgets(line, sizeof(line), f)) {
+    for (char* line = text; size > 0 && line < text + size && n < kGuardDatesMax;) {
+        char* const end = static_cast<char*>(memchr(line, '\n', static_cast<size_t>(text + size - line)));
+        if (end) {
+            *end = '\0';
+        }
         GuardEntry e;
         if (parseGuardLine(line, e) && guardDateRecent(e.date, now, window)) {
             entries[n++] = e;
         }
+        line = end ? end + 1 : text + size;
     }
-    fclose(f);
     return n;
 }
 
@@ -122,7 +129,8 @@ inline bool writeGuardEntries(const char* path, const GuardEntry* entries, int n
         len +=
             snprintf(text + len, sizeof(text) - len, "%ld %s %d\n", e.date, e.boot[0] ? e.boot : "-", e.lived ? 1 : 0);
     }
-    const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    unlink(tmp);  // left by a power loss, or put there by another program
+    const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd < 0) {
         return false;
     }
@@ -143,34 +151,57 @@ inline bool writeGuardEntries(const char* path, const GuardEntry* entries, int n
         unlink(tmp);
         return false;
     }
+    // The rename itself on the flash, before the app this line counts can bring the unit down.
+    char* const slash = strrchr(tmp, '/');
+    if (slash && slash != tmp) {
+        *slash = '\0';
+        const int dir = open(tmp, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (dir >= 0) {
+            fsync(dir);
+            close(dir);
+        }
+    }
     return true;
 }
 
 // One turn of a guard (max: kGuardDatesMax at most), the unit being in its start `boot` ("" when unknown): true while
 // fewer than max recent lines count (guardEntryCounts), this event then added to them and the others dropped; false at
-// max, the file left as it is. *counted: how many counted. A file that cannot be written does not stop the start: it
-// only cannot be counted.
-inline bool guardTurn(const char* path, long now, long window, int max, const char* boot, int* counted) {
+// max, the file left as it is. *counted: how many counted. When path cannot be written, every line goes to spare
+// instead (nullptr: none), which then stands for path until path can be written again. *kept: path holds this event, so
+// that it still counts if the unit restarts; when it does not, the caller says what may go on.
+inline bool guardTurn(const char* path, long now, long window, int max, const char* boot, int* counted,
+                      const char* spare = nullptr, bool* kept = nullptr) {
     GuardEntry entries[kGuardDatesMax];
-    const int n = readGuardEntries(path, now, window, entries);
-    int kept = 0;
+    int n = spare ? readGuardEntries(spare, now, window, entries) : 0;
+    if (n == 0) {
+        n = readGuardEntries(path, now, window, entries);
+    }
+    int counting = 0;
     for (int i = 0; i < n; ++i) {
         if (guardEntryCounts(entries[i], boot)) {
-            entries[kept++] = entries[i];
+            entries[counting++] = entries[i];
         }
     }
-    *counted = kept;
-    if (kept >= max || kept >= kGuardDatesMax) {
+    *counted = counting;
+    if (counting >= max || counting >= kGuardDatesMax) {
         return false;
     }
-    GuardEntry& e = entries[kept++];
+    GuardEntry& e = entries[counting++];
     e.date = now;
     e.boot[0] = '\0';
     if (validBootId(boot)) {
         memcpy(e.boot, boot, strlen(boot) + 1);
     }
     e.lived = false;
-    writeGuardEntries(path, entries, kept);
+    const bool written = writeGuardEntries(path, entries, counting);
+    if (spare && written) {
+        unlink(spare);
+    } else if (spare) {
+        writeGuardEntries(spare, entries, counting);
+    }
+    if (kept) {
+        *kept = written;
+    }
     return true;
 }
 

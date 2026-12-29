@@ -10,6 +10,7 @@
 #include <csignal>
 #include <cstdio>
 
+#include "atomic_file.hpp"
 #include "evo_log.hpp"
 #include "kombi_most.hpp"
 #include "nav_coding.hpp"
@@ -298,28 +299,19 @@ void Arrows::markArrow(bool up, bool force) {
 }
 
 void Arrows::writeMarker() const {
-    const int fd = open(config_.markerFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd < 0) {
-        return;
-    }
-    if (ownInstance_) {
-        dprintf(fd, "0x%X\n", graph_.handle());
-    }
-    close(fd);
+    char text[16] = "";
+    const int n = ownInstance_ ? snprintf(text, sizeof(text), "0x%X\n", graph_.handle()) : 0;
+    writeAtomicFile(config_.markerFile.c_str(), text, static_cast<size_t>(n));
 }
 
 // The instance an earlier run created, from the marker file; 0: none.
 uint32_t Arrows::markedInstance() const {
-    FILE* f = fopen(config_.markerFile.c_str(), "re");
-    if (!f) {
-        return 0;
-    }
+    char text[32];
     unsigned handle = 0;
-    if (fscanf(f, "%10x", &handle) != 1) {
-        handle = 0;
-    }
-    fclose(f);
-    return handle;
+    return readRegularTextFile(config_.markerFile.c_str(), text, sizeof(text), true) > 0 &&
+                   sscanf(text, "%10x", &handle) == 1
+               ? handle
+               : 0;
 }
 
 // Known not to have BMW's navigation, whose instance ours could otherwise take the place of.

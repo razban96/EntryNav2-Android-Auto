@@ -523,6 +523,28 @@ bool allWithHandle(const std::vector<kombitest::Seen>& seen, size_t from, size_t
     return true;
 }
 
+// A link where the marker goes is replaced by the marker, not written through; nor is an
+// instance read through one.
+void markerIsNoLink() {
+    FakeKombi k;
+    Place p;
+    const std::string elsewhere = p.marker + ".elsewhere";
+    write(elsewhere, "0x12C\n");
+    write(p.navigation, "0\n");  // no BMW navigation: a handle read there would be used
+    CHECK(symlink(elsewhere.c_str(), p.marker.c_str()) == 0);
+    Arrows arrows(p.config(k.port()));
+    arrows.start();
+    tell(arrows, Step(7, "TEST ST"), 800, "0.5", kUnitMilesTenths);
+    CHECK(k.waitFor(6 + 97));  // an arrow of a killed run, cancelled on BMW's instance, then ours
+    usleep(300000);
+    struct stat st;
+    CHECK(lstat(p.marker.c_str(), &st) == 0 && S_ISREG(st.st_mode) && contents(elsewhere) == "0x12C\n");
+    CHECK(k.count() == 6 + 97 && allWithHandle(k.seen(), 0, 6 + 97, 0xC8));
+    arrows.stop();
+    CHECK(!exists(p.marker));
+    unlink(elsewhere.c_str());
+}
+
 size_t creates(FakeKombi& k) {
     const std::vector<kombitest::Seen> seen = k.seen();
     size_t n = 0;
@@ -948,6 +970,7 @@ void configuredPort() {
 
 int main() {
     wholeRoute();
+    markerIsNoLink();
     endToEnd();
     bmwNavigationWins();
     bmwStopSchedule();

@@ -6,6 +6,7 @@
 
 #include <atomic>
 
+#include "evo_log.hpp"
 #include "usb_accessory.hpp"
 #include "usb_fakes.hpp"
 #include "usb_loop.hpp"
@@ -192,7 +193,7 @@ void onePortOnly() {
 }
 
 // Another program holds the accessory (EBUSY): it is never taken from it, and after 3 resets the phone is left
-// alone, for a while (heldTriedAgain). Another claim error (EIO) is handled the same way, for good.
+// alone, for a while (heldTriedAgain). Another claim error (EIO) is handled the same way (keepsDropping).
 void heldInterface() {
     {
         fake::Bus bus;
@@ -215,7 +216,7 @@ void heldInterface() {
         phone.claimErrno = EIO;
         g_phones.assign(1, &phone);
         phone.plug(bus, "1-1");
-        Run run(bus, "", 100);
+        Run run(bus);
         CHECK(fake::within(15000, [&]() { return phone.count(&fake::Phone::claims) == 40; }));
         run.waitTurns(2);
         const unsigned started = phone.count(&fake::Phone::started);
@@ -263,6 +264,37 @@ void heldTriedAgain() {
         CHECK(run.handed(1) && phone.count(&fake::Phone::resets) == 15);
         run.end();
     }
+}
+
+// A phone whose sessions all end within 30 s, as with a worn cable or port: reset and asked again after each, and after
+// 3 resets left alone for a rest, each twice as long as the one before. After 4 rests it is left alone until it is
+// plugged in again; before, that was after the first 3 resets.
+void keepsDropping() {
+    const unsigned kRestMs = 300;
+    fake::Bus bus;
+    fake::Phone phone;
+    g_phones.assign(1, &phone);
+    phone.plug(bus, "1-1");
+    Run run(bus, "", kRestMs, 10);
+    for (unsigned session = 1; session <= 16; ++session) {
+        const uint32_t before = evo::monoMs();
+        CHECK(run.handed(session) && phone.count(&fake::Phone::resets) == session - 1);
+        if (session > 4 && session % 3 == 2) {  // after 3 resets, then after 3 more: 1, 2, 4 and 8 times kRestMs
+            CHECK(evo::monoMs() - before >= (kRestMs << (session / 3 - 1)));
+        }
+        phone.say(std::vector<uint8_t>(1, 0x42));
+        uint8_t got;
+        CHECK(recv(run.host.fd, &got, 1, MSG_WAITALL) == 1);
+        run.host.endSession();
+    }
+    run.waitTurns(100);
+    CHECK(phone.count(&fake::Phone::resets) == 15 && run.host.handed == 16);
+    // Plugged in again: every try allowed.
+    bus.remove("1-1");
+    phone.address = 90;
+    phone.plug(bus, "1-1");
+    CHECK(run.handed(17) && phone.count(&fake::Phone::resets) == 15);
+    run.end();
 }
 
 // A phone that takes the request to start as an accessory but never becomes one: asked 5 times, then left alone until
@@ -381,6 +413,7 @@ int main() {
     onePortOnly();
     heldInterface();
     heldTriedAgain();
+    keepsDropping();
     neverSwitches();
     quickReplugAfterResetLimit();
     resetLimitIsPerPort();
@@ -390,7 +423,8 @@ int main() {
     dup2(console, 1);
     puts(
         "PASS USB loop: switch and hand-over, stale accessory reset, other devices untouched, one port, held "
-        "interface and its rests, a phone that never switches left alone, busy service, the kernel's errors "
+        "interface and its rests, a phone that keeps dropping and its longer rests, a phone that never switches left "
+        "alone, busy service, the kernel's errors "
         "in the start's line");
     return 0;
 }

@@ -33,7 +33,7 @@ struct UsbLoopSetup {
     unsigned turnMs;                                     // between two looks at the bus
     unsigned afterResetMs;                               // a reset phone leaves the bus and comes back: not looked at
     unsigned returnMs;    // how long a phone asked to switch is watched closely for its return as an accessory
-    unsigned heldRestMs;  // a phone another program keeps through its resets is left to it this long
+    unsigned heldRestMs;  // a phone still without a session after its resets is left alone this long, or more
     UsbLoopSetup()
         : sysfs("/sys/bus/usb/devices"),
           open(openUsbDevice),
@@ -51,10 +51,10 @@ struct UsbLoopSetup {
 // holds is never taken from it. An accessory this loop cannot use (left by an earlier session, made by the car for
 // itself, or held by another program) is no use to the phone either: the phone alone is reset, which is what
 // unplugging it does, and it is asked again. A phone that says nothing may be showing a question to its owner: it is
-// tried again as it is, without a reset. After 3 resets with no session that held, the phone is left alone until it is
-// plugged in again, but one that another program held each time is tried again after 30 s, 4 times: after a drop, the
-// car's own USB service can keep it for a minute. A phone that took the switch request 5 times without ever coming
-// back as an accessory is left alone too.
+// tried again as it is, without a reset. After 3 resets with no session that held 30 s, the phone is left alone for a
+// while, 4 times, then until it is plugged in again: 30 s each time when another program held it (after a drop, the
+// car's own USB service can keep it for a minute), else 30, 60, 120 and 240 s. A phone that took the switch request 5
+// times without ever coming back as an accessory is left alone too.
 void runUsbLoop(const UsbLoopSetup& setup, UsbHost& host);
 
 }  // namespace evo

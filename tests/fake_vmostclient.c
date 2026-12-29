@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jiraiya43
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 /* PC-only stand-in for the HU's libvmostclient.so.1 (tests/test_evo_wlan.cpp, tests/test_evo_reboot.cpp,
- * tests/test_evo_input.cpp). Records every call into $FAKE_VMOST_LOG and answers like:
+ * tests/test_evo_input.cpp, tests/test_update_still.cpp). Records every call into $FAKE_VMOST_LOG and answers like:
  *   - wland: WLANState3 Get -> Status($FAKE_WLAN_STATE); SelectWLANState3 StartResultAck -> ResultAck(handle) then
  *     Status(1). $FAKE_WLAN_SILENT=1: no answer at all.
  *   - the Cortex-M4 to ECUReset (0100.FD.04.C00 Set F4 63 11 01), as $FAKE_ECURESET_MODE says: ok (51 01), pending_ok
@@ -11,6 +11,8 @@
  *   - the AudioMaster (20.00) as every car of our service logs answers for its volume level, VisibleVolumeIndicator
  *     0xC08 (#288): a Get -> error 0x03 (FktID not available), three times; Notification.Set, SetFunction, for 0xC08
  *     with this unit's address -> Status [01 00 30 00 100] at once; with another address, nothing.
+ *   - the Vehicle block (05.00), as $FAKE_VEHICLE says ("621=0000 228=03": the Status of each function listed, in
+ *     hex, to its Get); a function not listed: no answer.
  * $FAKE_VMOST_FAIL_REGISTER=1: vmostd refuses vmostFblockShadowRegister (an answer, the connection stays).
  * vmostOwnAddrGet gives this unit's address, 0x0100, or $FAKE_VMOST_OWN_ADDR (hex); "none": vmostd answers an error.
  *
@@ -226,6 +228,22 @@ static void answerAudioMaster(const struct out_msg* m) {
         enqueue(0x20, 0x00, 0xC08, 0xC, level, 5);
     }
 }
+/* The Vehicle block, as $FAKE_VEHICLE says. */
+static void answerVehicle(const struct out_msg* m) {
+    const char* at = getenv("FAKE_VEHICLE");
+    char name[8];
+    snprintf(name, sizeof(name), "%03X=", m->fkt);
+    at = at && m->op == 1 ? strstr(at, name) : 0;
+    if (at) {
+        uint8_t data[8];
+        uint16_t len = 0;
+        unsigned byte;
+        for (at += 4; len < sizeof(data) && sscanf(at, "%2x", &byte) == 1 && *at != ' '; at += 2) {
+            data[len++] = (uint8_t)byte;
+        }
+        enqueue(0x05, 0x00, m->fkt, 0xC, data, len);
+    }
+}
 // The M4's answer to ECUReset, as $FAKE_ECURESET_MODE says.
 static void answerEcuReset(const struct out_msg* m) {
     static const uint8_t ok[4] = {0xF4, 0x63, 0x51, 0x01};
@@ -294,6 +312,8 @@ int vmostMostMsgSend(void* msg) {
         answerEcuReset(m);
     } else if (m->fblock == 0x20 && m->inst == 0) {
         answerAudioMaster(m);
+    } else if (m->fblock == 0x05 && m->inst == 0) {
+        answerVehicle(m);
     }
     return 0;
 }

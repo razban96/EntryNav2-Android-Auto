@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "../hmiapp/vtable_check.hpp"
 #define CHECK(x)                                                 \
     do {                                                         \
         if (!(x)) {                                              \
@@ -49,6 +51,9 @@ int main(int argc, char** argv) {
     void* onFinalize = dlsym(fw, "_ZN3bmw9PluginApp10onFinalizeEv");
     CHECK(onError && onInit && onFinalize);
     CHECK(vt[2 + 21] == onError && vt[2 + 22] == onInit && vt[2 + 23] == onFinalize);
+    // What the app asks before it builds one.
+    const evo::app::VtableSlot slots[] = {{21, onError}, {22, onInit}, {23, onFinalize}};
+    CHECK(evo::app::exportedVtable("_ZTVN3bmw9PluginAppE", evo::app::kPluginAppVtableBytes, slots, 3) == vt + 2);
     CHECK(dlsym(RTLD_DEFAULT, "_ZTVN3bmw8RunnableE"));  // Runnable vtable used by the app's posted tasks
     puts(
         "PASS libEntryAad.so loaded as ManagedPluginApp does (the HU's HMI libraries); pluginAppInfo valid; "
