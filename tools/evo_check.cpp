@@ -57,7 +57,7 @@ bool command(const char* binary, const char* a, const char* b = nullptr, const c
 }
 bool readText(const char* path, std::string& out, size_t limit = 16384) {
     out.clear();
-    int fd = open(path, O_RDONLY | O_NONBLOCK);
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         return false;
     }
@@ -335,7 +335,7 @@ int dbusTool(int argc, char** argv) {
             char cmd[160] = "";
             char fn[64];
             snprintf(fn, sizeof(fn), "/proc/%u/cmdline", pid);
-            FILE* f = pid ? fopen(fn, "r") : nullptr;
+            FILE* f = pid ? fopen(fn, "re") : nullptr;
             if (f) {
                 size_t got = fread(cmd, 1, sizeof(cmd) - 1, f);
                 fclose(f);

@@ -1076,6 +1076,19 @@ void keptFile() {
     CHECK(access((place.layout + ".new").c_str(), F_OK) != 0);
     KeptLayout read;
     CHECK(readKeptLayout(place.layout, read) == kKeptRead && read.learned == k.learned && read.cluster == 0x0101);
+    // A link where the file or its temporary goes is not followed: the file it names is neither read nor written.
+    const std::string elsewhere = place.layout + ".elsewhere";
+    CHECK(rename(place.layout.c_str(), elsewhere.c_str()) == 0 &&
+          symlink(elsewhere.c_str(), place.layout.c_str()) == 0);
+    CHECK(readKeptLayout(place.layout, back) == kKeptBad);
+    CHECK(symlink(elsewhere.c_str(), (place.layout + ".new").c_str()) == 0);
+    KeptLayout other = k;
+    other.cluster = 0x0102;
+    CHECK(writeKeptLayout(place.layout, other));
+    CHECK(readKeptLayout(place.layout, read) == kKeptRead && read.cluster == 0x0102);
+    CHECK(readKeptLayout(elsewhere, read) == kKeptRead && read.cluster == 0x0101);
+    unlink((place.layout + ".new").c_str());
+    unlink(elsewhere.c_str());
     // The cluster alone; Windows line ends.
     CHECK(parseKeptLayout("cluster=0x0101\r\n", back) && back.cluster == 0x0101 && !back.hasLayout);
     // Anything that does not read as one is refused whole.

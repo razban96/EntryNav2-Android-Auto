@@ -4,12 +4,12 @@
 #include "kombi_most_layout.hpp"
 
 #include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+
+#include "atomic_file.hpp"
 
 namespace evo {
 namespace kombi {
@@ -682,46 +682,19 @@ std::string keptLayoutText(const KeptLayout& kept) {
 }
 
 KeptRead readKeptLayout(const std::string& path, KeptLayout& out) {
-    const int fd = open(path.c_str(), O_RDONLY);
-    if (fd < 0) {
+    char text[kFileMax + 2];  // a byte past the limit, and its end
+    errno = 0;
+    const ssize_t n = readRegularTextFile(path.c_str(), text, sizeof(text));
+    if (n < 0) {
         return errno == ENOENT ? kKeptNone : kKeptBad;
     }
-    std::string text;
-    char buf[1024];
-    ssize_t n;
-    while ((n = read(fd, buf, sizeof(buf))) > 0 && text.size() <= kFileMax) {
-        text.append(buf, static_cast<size_t>(n));
-    }
-    close(fd);
-    if (n < 0 || text.size() > kFileMax || !parseKeptLayout(text, out)) {
-        return kKeptBad;
-    }
-    return kKeptRead;
+    const size_t size = static_cast<size_t>(n);
+    return size <= kFileMax && parseKeptLayout(std::string(text, size), out) ? kKeptRead : kKeptBad;
 }
 
 bool writeKeptLayout(const std::string& path, const KeptLayout& kept) {
-    const std::string next = path + ".new", text = keptLayoutText(kept);
-    const int fd = open(next.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd < 0) {
-        return false;
-    }
-    size_t done = 0;
-    while (done < text.size()) {
-        const ssize_t n = write(fd, text.data() + done, text.size() - done);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        if (n <= 0) {
-            break;
-        }
-        done += static_cast<size_t>(n);
-    }
-    const bool written = done == text.size() && fsync(fd) == 0;
-    if (close(fd) != 0 || !written || rename(next.c_str(), path.c_str()) != 0) {
-        unlink(next.c_str());
-        return false;
-    }
-    return true;
+    const std::string text = keptLayoutText(kept);
+    return writeAtomicFile(path.c_str(), text.data(), text.size(), 0644, true);
 }
 
 }  // namespace kombi

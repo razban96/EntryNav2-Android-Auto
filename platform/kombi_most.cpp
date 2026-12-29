@@ -631,7 +631,7 @@ bool arpHasNeighbour(const std::string& table, const std::string& ip) {
 }
 
 bool ethernetNeighbour(const std::string& ip) {
-    FILE* f = fopen("/proc/net/arp", "r");
+    FILE* f = fopen("/proc/net/arp", "re");
     if (!f) {
         return false;
     }

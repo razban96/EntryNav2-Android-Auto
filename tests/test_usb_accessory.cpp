@@ -104,6 +104,15 @@ void settingFile() {
     CHECK(evo::readUsbSetting(path.c_str(), port) == -1);
     folder.put("", "usb", std::string(200, '1'));
     CHECK(evo::readUsbSetting(path.c_str(), port) == -1);
+    // Only a file: a link is not followed, a FIFO is not waited on.
+    folder.put("", "elsewhere", "3-1");
+    CHECK(unlink(path.c_str()) == 0 && symlink((folder.root + "/elsewhere").c_str(), path.c_str()) == 0);
+    CHECK(evo::readUsbSetting(path.c_str(), port) == -1 && port.empty());
+    CHECK(unlink(path.c_str()) == 0 && mkfifo(path.c_str(), 0600) == 0);
+    alarm(10);
+    CHECK(evo::readUsbSetting(path.c_str(), port) == -1 && port.empty());
+    alarm(0);
+    unlink(path.c_str());
 }
 
 void versionReplies() {

@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "atomic_file.hpp"
+
 namespace evo {
 namespace {
 
@@ -35,7 +37,7 @@ const char* const kIdentity[] = {
 
 // A small sysfs attribute as a number; false when missing or not one.
 bool readNumber(const std::string& path, int base, unsigned& value) {
-    FILE* f = fopen(path.c_str(), "r");
+    FILE* f = fopen(path.c_str(), "re");
     if (!f) {
         return false;
     }
@@ -77,7 +79,7 @@ std::vector<std::string> entries(const std::string& folder, const std::string& p
 
 // The kernel knows the device is soldered in ("fixed"): never a phone.
 bool fixedDevice(const std::string& device) {
-    FILE* f = fopen((device + "/removable").c_str(), "r");
+    FILE* f = fopen((device + "/removable").c_str(), "re");
     if (!f) {
         return false;
     }
@@ -199,15 +201,14 @@ bool readAccessoryEndpoints(const char* sysfs, const std::string& port, Accessor
 
 int readUsbSetting(const char* path, std::string& port) {
     port.clear();
-    FILE* f = fopen(path, "r");
-    if (!f) {
+    char text[64];
+    errno = 0;
+    const ssize_t n = readRegularTextFile(path, text, sizeof(text));
+    if (n < 0) {
         return errno == ENOENT ? 0 : -1;
     }
-    char text[64] = "";
-    const size_t n = fread(text, 1, sizeof(text) - 1, f);
-    const bool whole = feof(f) != 0;
-    fclose(f);
-    std::string value(text, n);
+    const bool whole = n < static_cast<ssize_t>(sizeof(text)) - 1;
+    std::string value(text, static_cast<size_t>(n));
     while (!value.empty() &&
            (value[value.size() - 1] == '\n' || value[value.size() - 1] == '\r' || value[value.size() - 1] == ' ')) {
         value.erase(value.size() - 1);

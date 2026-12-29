@@ -282,6 +282,7 @@ test-host: test-parsers test-spp-host test-kombi-host test-gps-host test-capture
 	python3 tests/test_docs.py
 	python3 tests/test_rhmi_ids.py
 	python3 tests/test_languages.py
+	python3 tests/test_cloexec.py
 	$(HOST_CXX) $(HOST_FLAGS) $(HOST_SSL_FLAGS) tests/test_update_install.cpp $(UPDATE_SRC) -lcrypto \
 	    -o tests/test-update-install
 	./tests/test-update-install
