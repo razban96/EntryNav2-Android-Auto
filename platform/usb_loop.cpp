@@ -20,7 +20,7 @@ namespace evo {
 namespace {
 
 const unsigned kMaxResets = 3;        // per phone, until a session held or the phone is plugged in again
-const unsigned kMaxHeldRests = 4;     // rounds of resets more for a phone another program holds, heldRestMs apart
+const unsigned kMaxRests = 4;         // rounds of resets more, each after a rest (resetPhone)
 const uint32_t kHeldMs = 30000;       // a session that lasted this long worked
 const unsigned kMaxSilentTries = 24;  // sessions in a row the phone said nothing in (5 s each) before a reset
 const unsigned kMaxClaimTries = 10;   // turns in a row its interface was held or not ready
@@ -122,6 +122,7 @@ private:
             ours_.clear();
             unanswered_.clear();
             counts_.clear();
+            rests_.clear();
         }
     }
 
@@ -139,7 +140,7 @@ private:
             UsbPhone now;
             if (!readUsbDevice(setup_.sysfs, it->first, now) || now.address != it->second.address) {
                 counts_.erase(it->first);
-                heldRests_.erase(it->first);
+                rests_.erase(it->first);
                 leftAlone_.erase(it++);
             } else {
                 ++it;
@@ -160,7 +161,7 @@ private:
         PortCounts& c = counts_[bridgePort_];
         if (lasted >= kHeldMs) {
             c.resets = 0;
-            heldRests_.erase(bridgePort_);
+            rests_.erase(bridgePort_);
         }
         if (spoke) {
             c.silent = 0;
@@ -230,18 +231,22 @@ private:
     bool resetPhone(const UsbPhone& phone) {
         PortCounts& c = counts_[phone.port];
         if (c.resets >= kMaxResets) {
-            const bool again = c.held && heldRests_[phone.port] < kMaxHeldRests;
+            unsigned& rests = rests_[phone.port];
+            const bool again = rests < kMaxRests;
+            // A phone another program holds waits for that program, about as long each time; one whose sessions keep
+            // ending (a worn cable or port, a phone not ready) is given longer and longer.
+            const uint32_t restMs = !again ? 0 : c.held ? setup_.heldRestMs : setup_.heldRestMs << rests;
             if (again) {
-                ++heldRests_[phone.port];
+                ++rests;
                 ELOG("UsbLoop", "phone on %s still not starting Android Auto after %u resets: tried again in %u s",
-                     phone.port.c_str(), c.resets, setup_.heldRestMs / 1000);
+                     phone.port.c_str(), c.resets, restMs / 1000);
                 c.resets = 0;
             } else {
                 ELOG("UsbLoop",
                      "phone on %s still not starting Android Auto after %u resets: unplug it and plug it again",
                      phone.port.c_str(), c.resets);
             }
-            leaveAlone(phone, again ? setup_.heldRestMs : 0);
+            leaveAlone(phone, restMs);
             return false;
         }
         ++c.resets;
@@ -379,7 +384,7 @@ private:
 
     std::set<std::string> ours_;                  // ports whose accessory this loop made, or reset
     std::map<std::string, LeftAlone> leftAlone_;  // by port: the device at that address is not to be touched
-    std::map<std::string, unsigned> heldRests_;   // by port: the rests a held phone was given
+    std::map<std::string, unsigned> rests_;       // by port: the rests its phone was given
     std::map<std::string, Unanswered> unanswered_;
     std::map<std::string, PortCounts> counts_;
     std::map<std::string, ProbeRetry> probeRetries_;

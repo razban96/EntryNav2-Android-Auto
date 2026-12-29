@@ -46,8 +46,10 @@ The file is read at each start of Android Auto and holds until it stops.
 The service never takes a USB interface from a driver or a BMW program. When the phone is in accessory mode but the
 service cannot use it (left that way after a *Stop Android Auto*, or held by a program of the car), it resets the
 phone, and only the phone: this amounts to unplugging it and plugging it back in. It then asks it again, three times at
-most, then leaves it alone until it is plugged in again. When a program of the car held it each time, as its own USB
-service does after a drop, the service tries again 30 seconds later instead, four times at most. On *Stop Android Auto*,
+most. If no session lasted 30 seconds by then (a worn cable or port, a phone not ready), it leaves the phone alone for
+30 seconds and tries again, then after 60, 120 and 240 seconds; when a program of the car held the phone, as its own
+USB service does after a drop, after 30 seconds each time. After these four rounds, the phone is left alone until it is
+plugged in again. On *Stop Android Auto*,
 the phone is taken out of accessory mode the same way.
 
 ## Limiting to one socket
