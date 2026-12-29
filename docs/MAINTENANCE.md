@@ -918,11 +918,13 @@ a night, and these wake-ups turned the app off by the morning ([#261](https://gi
 of the unit (`/proc/sys/kernel/random/boot_id`) and 1 if the load held. Only those of the last 15 minutes
 count: the app starts again by itself at an iDrive start 15 minutes later (and if the cause is
 still there, iDrive may go down three more times). The automatic start has the same guard (`bootguard`), a
-start followed by 15 seconds of running no longer counting. The file `app.disable`, put there by hand, keeps the app off. To enable it again at once,
+start followed by 15 seconds of running no longer counting. When the data partition is full or read-only, the loads
+are counted in `/tmp/entry-aad-app-guard` instead (in memory, until the unit restarts), and Android Auto does not
+start by itself: *Start Android Auto* in the menu still works. The file `app.disable`, put there by hand, keeps the app off. To enable it again at once,
 after finding the cause:
 
 ```sh
-rm -f /var/local/data/AA/app.disable /var/local/data/AA/app-guard
+rm -f /var/local/data/AA/app.disable /var/local/data/AA/app-guard /tmp/entry-aad-app-guard
 sync
 LD_LIBRARY_PATH=/usr/local/lib:/opt/hmi/lib:/usr/lib:/lib /opt/aa/aa-supervisor --reboot || reboot
 ```

@@ -55,6 +55,8 @@ constexpr char kServiceStop[] = "/tmp/entry-aa-service/STOP";  // created by the
 // A link to kServiceLogKept, so that what reads the log here still finds it; the log itself when the data partition
 // refused it.
 constexpr char kServiceLog[] = "/tmp/entry-aa-service.log";
+// The crash guard's lines while the data partition cannot take them (guard_file.hpp).
+constexpr char kAppGuardSpare[] = "/tmp/entry-aad-app-guard";
 constexpr char kStateFile[] = "/tmp/entry-aad-state";             // "state pid overlay", written by the service
 constexpr char kAppKeyFile[] = "/tmp/entry-aad-appkey";           // NAV/MEDIA/COM/BACK kept Android Auto up
 constexpr char kHardKeyFile[] = "/tmp/entry-aad-hardkey";         // a key left to iDrive: its time is the file's

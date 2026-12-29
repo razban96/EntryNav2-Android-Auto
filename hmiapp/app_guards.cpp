@@ -80,9 +80,12 @@ void setSwitch(const char* what, const char* path, bool on, const char* content)
         alog("%s: cannot create %s (errno %d)", what, path, errno);
         return;
     }
-    ssize_t w = write(fd, content, strlen(content));
-    (void)w;
-    fsync(fd);
+    // The file being there is the setting; its content only says so to a reader.
+    const size_t size = strlen(content);
+    const bool written = write(fd, content, size) == static_cast<ssize_t>(size) && fsync(fd) == 0;
+    if (!written) {
+        alog("%s: cannot write %s (errno %d)", what, path, errno);
+    }
     close(fd);
 }
 
@@ -91,8 +94,19 @@ void setSwitch(const char* what, const char* path, bool on, const char* content)
 // written in (bootId), and is marked once its run lasted (markRunLived).
 bool bootGuardAllows() {
     int n = 0;
-    if (!guardTurn(contract::kBootGuard, static_cast<long>(time(nullptr)), kBootGuardWindowS, kBootGuardMax, bootId(),
-                   &n)) {
+    bool kept = false;
+    const bool allowed = guardTurn(contract::kBootGuard, static_cast<long>(time(nullptr)), kBootGuardWindowS,
+                                   kBootGuardMax, bootId(), &n, nullptr, &kept);
+    // A start that is not on the flash is forgotten when the unit restarts: a unit that this very start brings down
+    // would do it for ever.
+    if (allowed && !kept) {
+        alog(
+            "autostart SKIPPED: %s cannot be written (errno %d), a boot loop could not be counted: use Start in the "
+            "menu",
+            contract::kBootGuard, errno);
+        return false;
+    }
+    if (!allowed) {
         alog("autostart SKIPPED by the bootloop guard (%d starts within %ld min): use Start in the menu", n,
              kBootGuardWindowS / 60);
         return false;
@@ -117,8 +131,14 @@ bool appDisabled() {
 // loads are older.
 bool crashGuardAllows() {
     int n = 0;
-    if (!guardTurn(contract::kAppGuard, static_cast<long>(time(nullptr)), kCrashGuardWindowS, kCrashGuardMax, bootId(),
-                   &n)) {
+    bool kept = false;
+    const bool allowed = guardTurn(contract::kAppGuard, static_cast<long>(time(nullptr)), kCrashGuardWindowS,
+                                   kCrashGuardMax, bootId(), &n, contract::kAppGuardSpare, &kept);
+    if (allowed && !kept) {
+        alog("crash guard: %s could not be updated: counted in %s until the unit restarts", contract::kAppGuard,
+             contract::kAppGuardSpare);
+    }
+    if (!allowed) {
         alog(
             "crash guard: the HMI restarted %d times within %ld min, each time shortly after loading this app: app "
             "turned off. It loads again at an iDrive start once these are %ld min old; to load it at once, remove %s "
@@ -133,6 +153,7 @@ void markRunLived(long initTime) {
     const long now = monoSeconds();
     if (!g_loadLived && initTime && now - initTime >= kLoadLivedAfterS) {
         g_loadLived = true;
+        markGuardLived(contract::kAppGuardSpare, bootId());
         if (!markGuardLived(contract::kAppGuard, bootId())) {
             alog("crash guard: %s could not be updated (errno %d)", contract::kAppGuard, errno);
         }
@@ -149,6 +170,7 @@ void resetGuardsWhenStable(long initTime) {
     if (!g_stableMarked && initTime && monoSeconds() - initTime >= kStableAfterS) {
         g_stableMarked = true;
         unlink(contract::kAppGuard);  // the HMI has been up 2 min with us: not a crash loop
+        unlink(contract::kAppGuardSpare);
         unlink(contract::kBootGuard);
         alog("stable for %ld s: crash and boot guards reset", kStableAfterS);
     }

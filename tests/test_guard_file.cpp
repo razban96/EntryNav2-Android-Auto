@@ -228,12 +228,62 @@ void replacedWhole() {
     put(f, dates(kNow - 900));
     CHECK(writeGuardEntries(f.c_str(), two, 2));
     CHECK(get(f) == line(kNow - 5, "", false) + line(kNow, kBootA, true) && !exists(f + ".tmp"));
-    // It cannot be written (no such folder): false, nothing left behind; the guard still lets the start go.
-    const std::string nowhere = path("missing/app-guard");
+    const std::string nowhere = path("missing/app-guard");  // no such folder: false, nothing left behind
     CHECK(!writeGuardEntries(nowhere.c_str(), two, 2) && !exists(nowhere));
+    puts("PASS written beside, then renamed over the old file");
+}
+
+// A data partition full or read-only: the count was lost at each start, and a crash loop went on for ever.
+void countedInMemoryWhenTheFileCannotBeWritten() {
+    const std::string f = path("missing/app-guard");
+    const std::string spare = path("spare");
     int counted = -1;
-    CHECK(guardTurn(nowhere.c_str(), kNow, kWindow, kMax, kBootA, &counted) && counted == 0);
-    puts("PASS written beside, then renamed over the old file; a file that cannot be written stops nothing");
+    bool kept = true;
+    for (int i = 0; i < kMax; ++i) {
+        CHECK(guardTurn(f.c_str(), kNow + i, kWindow, kMax, kBootA, &counted, spare.c_str(), &kept));
+        CHECK(counted == i && !kept);  // counted, but not past this start of the unit
+    }
+    CHECK(!guardTurn(f.c_str(), kNow + 3, kWindow, kMax, kBootA, &counted, spare.c_str(), &kept) && counted == 3);
+    // Nowhere to write at all: the start goes, and says it was not kept.
+    CHECK(guardTurn(f.c_str(), kNow, kWindow, kMax, kBootA, &counted, f.c_str(), &kept) && counted == 0 && !kept);
+    puts("PASS a file that cannot be written: the starts are counted in memory, the third one stops");
+}
+
+// The file's own lines go on counting while it cannot be written, and what memory counted goes back to it after.
+void memoryAndFileTogether() {
+    const std::string folder = path("disk");
+    const std::string f = folder + "/app-guard";
+    const std::string spare = path("spare");
+    unlink(spare.c_str());
+    CHECK(mkdir(folder.c_str(), 0755) == 0);
+    put(f, line(kNow - 20, kBootA, false));
+    CHECK(mkdir((f + ".tmp").c_str(), 0755) == 0);  // in the way of its temporary file, root or not
+    int counted = -1;
+    bool kept = true;
+    CHECK(guardTurn(f.c_str(), kNow, kWindow, kMax, kBootA, &counted, spare.c_str(), &kept));
+    CHECK(counted == 1 && !kept && get(spare) == line(kNow - 20, kBootA, false) + line(kNow, kBootA, false));
+    CHECK(rmdir((f + ".tmp").c_str()) == 0);
+    CHECK(guardTurn(f.c_str(), kNow + 1, kWindow, kMax, kBootA, &counted, spare.c_str(), &kept));
+    CHECK(counted == 2 && kept && !exists(spare));
+    CHECK(!guardTurn(f.c_str(), kNow + 2, kWindow, kMax, kBootA, &counted, spare.c_str(), &kept) && counted == 3);
+    unlink(f.c_str());
+    rmdir(folder.c_str());
+    puts("PASS the file's lines and those counted in memory add up, once each");
+}
+
+// /tmp is open to every program: a link there is neither read nor written through.
+void noLinkFollowed() {
+    const std::string target = path("target");
+    const std::string link = path("spare");
+    put(target, line(kNow, kBootA, false));
+    CHECK(symlink(target.c_str(), link.c_str()) == 0);
+    GuardEntry entries[evo::app::kGuardDatesMax];
+    CHECK(readGuardEntries(link.c_str(), kNow, kWindow, entries) == 0);
+    CHECK(symlink(target.c_str(), (link + ".tmp").c_str()) == 0);
+    GuardEntry one[1] = {{kNow, "", false}};
+    CHECK(writeGuardEntries(link.c_str(), one, 1));
+    CHECK(get(target) == line(kNow, kBootA, false) && get(link) == line(kNow, "", false));
+    puts("PASS a link in place of the file is not followed");
 }
 
 }  // namespace
@@ -251,7 +301,11 @@ int main() {
     dateMovedBack();
     notALine();
     replacedWhole();
-    const char* names[] = {"app-guard", "loop", "night", "same", "mark", "older", "back", "cut", "whole"};
+    countedInMemoryWhenTheFileCannotBeWritten();
+    memoryAndFileTogether();
+    noLinkFollowed();
+    const char* names[] = {"spare", "target", "app-guard", "loop", "night", "same",
+                           "mark",  "older",  "back",      "cut",  "whole"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
         unlink(path(names[i]).c_str());
     }
