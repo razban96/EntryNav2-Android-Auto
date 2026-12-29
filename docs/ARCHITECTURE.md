@@ -154,6 +154,7 @@ The car side of the Android Auto protocol, with nothing specific to BMW.
 |---|---|
 | `aa_supervisor.cpp` | The `aa-supervisor` supervisor; `--compat` rehearses the start as a dry run for the compatibility check; `--copy-logs` copies the logs to a USB stick; `--update-check` and `--update-install` update from a USB stick |
 | `package_release.py` | A version's archive, to copy to the car ([installation](INSTALLATION.md)), with its `UPDATE` list signed by the project's key (`.secrets/`, never in git) for the update from a USB stick |
+| `add_update_key.py` | A fork's own update key added to `platform/update_key.hpp`, next to the project's ([how](MAINTENANCE.md#a-forks-own-update-key)) |
 | `verify_*.py`, `format_sources.py` | Checks of the repository, the ARM programs and the style |
 
 ## Tests
@@ -199,6 +200,7 @@ The car side of the Android Auto protocol, with nothing specific to BMW.
 | `tests/test_no_inherit.cpp` | The service's connections and pipes closed for the programs it starts: a program started while listening does not keep the port |
 | `tests/test_cloexec.py` | Every file and socket the sources open is opened close-on-exec (`fopen(…, "re")`, `O_CLOEXEC`, `SOCK_CLOEXEC`) |
 | `tests/test_update_package.cpp`, `tests/test_update_release.py` | Update archive: versions, hostile tar archives, list, signatures, the project's key; archive written by `package_release.py` read back by the car's code |
+| `tests/test_update_key.py` | A fork's update key added next to the project's: both trusted, a third refused; private, short, other or known keys not added |
 | `tests/test_update_install.cpp`, `tests/test_update_flow.cpp` | Update from a USB stick on a fake car: check that changes nothing, installation, refusal without change, power cut after each rename finished by the journal; menu row |
 | `tests/test_car_vehicle.cpp`, `tests/test_evo_gps.cpp` | The Vehicle, Climate and cluster blocks on a fake vMOST connection: wheel speed and engine type decoded as CarPlay decodes them, gear, parking brake, odometer, outside temperature and tank as iDrive decodes them, values that say nothing, none once the connection is lost, a copy per block and one read per function only, scale, the fuel; the position held while the last speed says 0, however old (a 70 s stop of a car that sends its speed only when it changes), released at the first speed that is not 0, never on an invalid or missing one, ended when the reader's connection goes or the reader stops |
 | `tests/test_car_sensors.cpp`, `tests/test_evo_sdr.cpp` | The car's readings for the phone byte for byte (units, limits), sent on a change only once started, a transient error while none, OK once back; declared only once given, ENVIRONMENT added in order; in `tests/test_session_phone.cpp`, out of the golden, the same through a whole session and to the next phone |

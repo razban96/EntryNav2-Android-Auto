@@ -279,6 +279,7 @@ test-host: test-parsers test-spp-host test-kombi-host test-gps-host test-capture
 	    -o tests/test-update-package
 	./tests/test-update-package
 	python3 tests/test_update_release.py tests/test-update-package
+	python3 tests/test_update_key.py
 	python3 tests/test_docs.py
 	python3 tests/test_rhmi_ids.py
 	python3 tests/test_languages.py

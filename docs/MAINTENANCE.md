@@ -943,6 +943,31 @@ is shown at each step. After an update from a USB stick, these lines are also ad
 LD_LIBRARY_PATH=/usr/local/lib:/opt/hmi/lib:/usr/lib:/lib /opt/aa/aa-supervisor --reboot
 ```
 
+## A fork's own update key
+
+*Update from USB stick* installs only archives signed by a key the installed version trusts
+(`platform/update_key.hpp`). A fork adds its own key next to the project's, so that its car takes both the fork's
+archives and the project's. **Tested on PC only.**
+
+1. On the fork owner's PC, once. The private key stays there: `.secrets/` is never in git, and nobody else needs it.
+   Keep a copy offline.
+
+   ```sh
+   mkdir -p .secrets && chmod 700 .secrets
+   (umask 077; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out .secrets/update-signing-key.pem)
+   openssl pkey -in .secrets/update-signing-key.pem -pubout -out update-key.pub.pem
+   ```
+
+2. `python3 tools/add_update_key.py update-key.pub.pem`, then commit `platform/update_key.hpp`. The tool refuses a
+   private key and an RSA key of less than 3072 bits.
+3. The first version with the new key goes in over SSH ([installation](INSTALLATION.md#over-ssh)): the version in the
+   car does not know that key yet. `tools/package_release.py` then signs each archive with it.
+
+- An archive of the project installed on top brings back the project's keys alone: the next one of the fork goes in
+  over SSH again.
+- Whoever holds the private key can sign programs this car installs from a stick. If it is lost or stolen, remove its
+  key from `platform/update_key.hpp`, add a new one, and install over SSH.
+
 ## Installation status
 
 ```sh
