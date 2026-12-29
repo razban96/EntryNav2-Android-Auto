@@ -93,6 +93,17 @@ void narrow(const bmw::BasicString<unsigned short>& value, char* text, size_t ca
 
 bmw::PluginApp* newPluginApp(bmw::IDispatcher& dispatcher, const char* name, const bmw::Bundle& params,
                              const bmw::Bundle& config, const PluginAppHooks& hooks, void** bmwVtable) {
+    // Only where BMW's onError, onInit and onFinalize are where this layout puts them: on a libAppFramework where they
+    // moved, no app rather than a wrong function called inside HmiMain3D (the names tests/test_hmiapp_load.cpp checks).
+    // Asked of the class before one is built, then of the one built.
+    const VtableSlot expected[] = {
+        {kSlotOnError, dlsym(RTLD_DEFAULT, "_ZN3bmw9PluginApp7onErrorEjRKNS_11BasicStringIcEE")},
+        {kSlotOnInit, dlsym(RTLD_DEFAULT, "_ZN3bmw9PluginApp6onInitEv")},
+        {kSlotOnFinalize, dlsym(RTLD_DEFAULT, "_ZN3bmw9PluginApp10onFinalizeEv")},
+    };
+    if (!exportedVtable("_ZTVN3bmw9PluginAppE", kPluginAppVtableBytes, expected, 3)) {
+        return nullptr;
+    }
     void* mem = ::operator new(bmw::kPluginAppStorage, std::nothrow);
     if (!mem) {
         return nullptr;
@@ -111,13 +122,6 @@ bmw::PluginApp* newPluginApp(bmw::IDispatcher& dispatcher, const char* name, con
     // Own copy of bmw::PluginApp's primary vtable with onInit / onError / onFinalize replaced (no BMW headers).
     void** base = *reinterpret_cast<void***>(app);
     *bmwVtable = base;
-    // Only where BMW's onError, onInit and onFinalize are where this layout puts them: on a libAppFramework where they
-    // moved, no app rather than a wrong function called inside HmiMain3D (the names tests/test_hmiapp_load.cpp checks).
-    const VtableSlot expected[] = {
-        {kSlotOnError, dlsym(RTLD_DEFAULT, "_ZN3bmw9PluginApp7onErrorEjRKNS_11BasicStringIcEE")},
-        {kSlotOnInit, dlsym(RTLD_DEFAULT, "_ZN3bmw9PluginApp6onInitEv")},
-        {kSlotOnFinalize, dlsym(RTLD_DEFAULT, "_ZN3bmw9PluginApp10onFinalizeEv")},
-    };
     if (!vtableSlotsHold(base, expected, 3)) {
         deletePluginApp(app);
         return nullptr;

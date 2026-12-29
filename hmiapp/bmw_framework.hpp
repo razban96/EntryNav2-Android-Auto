@@ -112,7 +112,8 @@ struct PluginAppHooks {
     void (*onFinalize)(bmw::PluginApp* app);
 };
 // A bmw::PluginApp in storage of its own, given a copy of its primary vtable with the three hooks in place.
-// *bmwVtable: the vtable BMW's constructor set, for the log.
+// Null, with nothing of BMW's run, where the class is not the one this app knows (vtable_check.hpp). *bmwVtable: the
+// vtable BMW's constructor set, for the log; unset when it was not run.
 bmw::PluginApp* newPluginApp(bmw::IDispatcher& dispatcher, const char* name, const bmw::Bundle& params,
                              const bmw::Bundle& config, const PluginAppHooks& hooks, void** bmwVtable);
 // Its deleting destructor (vtable slot 1).

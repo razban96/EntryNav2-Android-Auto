@@ -246,7 +246,7 @@ test-host: test-parsers test-spp-host test-kombi-host test-gps-host test-capture
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_idrive_touch.cpp hmiapp/idrive_touch.cpp hmiapp/hold_machine.cpp \
 	    -o tests/test-idrive-touch
 	./tests/test-idrive-touch
-	$(HOST_CXX) $(HOST_FLAGS) tests/test_vtable_check.cpp -o tests/test-vtable-check
+	$(HOST_CXX) $(HOST_FLAGS) tests/test_vtable_check.cpp -ldl -o tests/test-vtable-check
 	./tests/test-vtable-check
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_skip_hook.cpp -o tests/test-skip-hook
 	./tests/test-skip-hook
@@ -365,7 +365,7 @@ test-unit-sanitizers:
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_idrive_touch.cpp hmiapp/idrive_touch.cpp hmiapp/hold_machine.cpp \
 	    -o tests/test-idrive-touch
 	./tests/test-idrive-touch
-	$(HOST_CXX) $(HOST_FLAGS) tests/test_vtable_check.cpp -o tests/test-vtable-check
+	$(HOST_CXX) $(HOST_FLAGS) tests/test_vtable_check.cpp -ldl -o tests/test-vtable-check
 	./tests/test-vtable-check
 	$(HOST_CXX) $(HOST_FLAGS) tests/test_skip_hook.cpp -o tests/test-skip-hook
 	./tests/test-skip-hook
